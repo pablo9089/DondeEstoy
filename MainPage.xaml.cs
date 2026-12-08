@@ -5,23 +5,14 @@ namespace DondeEstoy
 {
     public partial class MainPage : ContentPage
     {
-        // Coordenadas de respaldo (UTH en Juticalpa) por si el GPS tarda o falla
         private readonly Location puntoUTH = new Location(14.6571539, -86.2225294);
+        private Location ultimaUbicacion;
 
         public MainPage()
         {
             InitializeComponent();
-
-            var pin = new Pin
-            {
-                Label = "Universidad Tecnológica de Honduras",
-                Address = "Juticalpa",
-                Location = puntoUTH,
-                Type = PinType.Place
-            };
-
-            mapa.Pins.Add(pin);
-            MirarPunto(puntoUTH, 1); // Arrancamos enfocando la UTH con zoom de 1 km
+            ultimaUbicacion = puntoUTH;
+            MirarPunto(puntoUTH, 1);
         }
 
         private void MirarPunto(Location ubicacion, double kilometros)
@@ -29,15 +20,14 @@ namespace DondeEstoy
             mapa.MoveToRegion(MapSpan.FromCenterAndRadius(ubicacion, Distance.FromKilometers(kilometros)));
         }
 
-        private void OnAcercarClicked(object sender, EventArgs e) => MirarPunto(puntoUTH, 1);
+        private void OnAcercarClicked(object sender, EventArgs e) => MirarPunto(ultimaUbicacion, 1);
 
-        private void OnAlejarClicked(object sender, EventArgs e) => MirarPunto(puntoUTH, 5);
+        private void OnAlejarClicked(object sender, EventArgs e) => MirarPunto(ultimaUbicacion, 5);
 
         private async void OnMiUbicacionClicked(object sender, EventArgs e)
         {
             try
             {
-                // 1. Solicitar permisos de ubicación al usuario
                 var status = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
 
                 if (status != PermissionStatus.Granted)
@@ -51,12 +41,10 @@ namespace DondeEstoy
                     return;
                 }
 
-                // 2. Obtener la última ubicación conocida (es más rápida) o solicitar una nueva
                 var location = await Geolocation.GetLastKnownLocationAsync();
 
                 if (location == null)
                 {
-                    // Si no hay última ubicación guardada, pedimos una actual con alta precisión
                     var request = new GeolocationRequest(GeolocationAccuracy.Medium, TimeSpan.FromSeconds(10));
                     location = await Geolocation.GetLocationAsync(request);
                 }
@@ -64,8 +52,10 @@ namespace DondeEstoy
                 if (location != null)
                 {
                     var userLocation = new Location(location.Latitude, location.Longitude);
+                    ultimaUbicacion = userLocation;
 
-                    // 3. Crear un pin opcional para la posición actual
+                    mapa.Pins.Clear();
+
                     var pinActual = new Pin
                     {
                         Label = "Mi ubicación",
@@ -76,7 +66,8 @@ namespace DondeEstoy
 
                     mapa.Pins.Add(pinActual);
 
-                    // 4. Mover el mapa a las coordenadas del GPS con zoom cercano (1 km)
+                    lblCoordenadas.Text = $"Latitud: {location.Latitude:F5} | Longitud: {location.Longitude:F5}";
+
                     MirarPunto(userLocation, 1);
                 }
                 else
@@ -84,7 +75,7 @@ namespace DondeEstoy
                     await DisplayAlert("Error", "No se pudo determinar la ubicación actual.", "OK");
                 }
             }
-            catch (Exception ex) // Manejo correcto de excepciones sin el punto previo
+            catch (Exception ex)
             {
                 await DisplayAlert("Error", $"Ocurrió un error al obtener el GPS: {ex.Message}", "OK");
             }
